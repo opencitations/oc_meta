@@ -29,7 +29,7 @@ from oc_meta.lib.master_of_regex import (
 
 _HYPHEN_TRANS = str.maketrans(
     {
-        "\u00ad": "\u002d",  # Soft hyphen
+        "\u00ad": "",  # Soft hyphen
         "\u06d4": "\u002d",  # Arabic Full Stop
         "\u2010": "\u002d",  # Hyphen
         "\u2011": "\u002d",  # Non-breaking Hyphen
@@ -73,6 +73,7 @@ _ORCID_MANAGER = ORCIDManager(use_api_service=False, storage_manager=None)
 def normalize_hyphens(string: str) -> str:
     """
     It replaces any hyphen, dash and minus sign with a hyphen-minus character.
+    Soft hyphens are removed, because they only mark where a word may break across lines.
     This is done for pages, IDs and dates.
 
     .. list-table:: Comparison between the various characters similar to hyphen-minus
@@ -85,9 +86,6 @@ def normalize_hyphens(string: str) -> str:
         * - U+002D
             - -
             - Hyphen-minus
-        * - U+00AD
-            - ­
-            - Soft hyphen
         * - U+06D4
             - ۔
             - Arabic Full Stop

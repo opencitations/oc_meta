@@ -36,7 +36,7 @@ class TestCleaner:
             fixed_string = normalize_hyphens(string)
             fixed_strings.append(fixed_string)
         expected_output = [
-            "100-101",
+            "100101",
             "100-101",
             "100-101",
             "100-101",
