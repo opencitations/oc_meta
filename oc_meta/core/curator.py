@@ -727,23 +727,6 @@ class Curator:
 
         return clean_list, metaid
 
-    def conflict(
-        self, idslist: List[str], name: str, entity_type: str, col_name: str
-    ) -> str:
-        metaval = self.new_entity(name, entity_type)
-        for identifier in idslist:
-            self.entity_store.add_id(metaval, identifier)
-            if self.entity_store.get_id_metaid(identifier) is None:
-                schema_value = identifier.split(":", maxsplit=1)
-                found_metaid = self.finder.retrieve_metaid_from_id(
-                    schema_value[0], schema_value[1]
-                )
-                if found_metaid:
-                    self.entity_store.set_id_metaid(identifier, found_metaid)
-                else:
-                    self.__update_id_count(identifier)
-        return metaval
-
     def finder_sparql(self, list_to_find, br=True, ra=False, vvi=False, publ=False):
         match_elem = list()
         id_set = set()
@@ -1154,22 +1137,7 @@ class Curator:
         if idslist and not metaval:
             local_match = self._local_match(idslist, entity_type)
             if local_match["existing"]:
-                if len(local_match["existing"]) > 1:
-                    return self.conflict(idslist, name, entity_type, col_name)
-                elif len(local_match["existing"]) == 1:
-                    metaval = str(local_match["existing"][0])
-                    entry_ids = self.entity_store.get_ids(metaval)
-                    suspect_ids = [i for i in idslist if i not in entry_ids]
-                    if suspect_ids:
-                        sparql_match = self.finder_sparql(
-                            suspect_ids,
-                            br=br_ent,
-                            ra=ra_ent,
-                            vvi=vvi_ent,
-                            publ=publ_entity,
-                        )
-                        if len(sparql_match) > 1:
-                            return self.conflict(idslist, name, entity_type, col_name)
+                metaval = str(local_match["existing"][0])
             elif local_match["wannabe"]:
                 metaval = str(local_match["wannabe"].pop(0))
                 for old_meta in local_match["wannabe"]:
@@ -1181,23 +1149,11 @@ class Curator:
                         suspect_ids, br=br_ent, ra=ra_ent, vvi=vvi_ent, publ=publ_entity
                     )
                     if sparql_match:
-                        # if 'wannabe' not in metaval or len(sparql_match) > 1:
-                        #     # Two entities previously disconnected on the triplestore now become connected
-                        #     # !
-                        #     return self.conflict(idslist, name, id_dict, col_name)
-                        # else:
                         # Collect all existing IDs from all matches
                         existing_ids = []
                         for match in sparql_match:
                             existing_ids.extend(match[2])
 
-                        # new_idslist = [x[1] for x in existing_ids]
-                        # new_sparql_match = self.finder_sparql(new_idslist, br=br_ent, ra=ra_ent, vvi=vvi_ent, publ=publ_entity)
-                        # if len(new_sparql_match) > 1:
-                        #     # Two entities previously disconnected on the triplestore now become connected
-                        #     # !
-                        #     return self.conflict(idslist, name, id_dict, col_name)
-                        # else:
                         # 4 Merge data from EntityA (CSV) with data from EntityX (CSV) (it has already happened in # 5), update both with data from EntityA (RDF)
                         old_metaval = metaval
                         metaval = sparql_match[0][0]
@@ -1208,25 +1164,13 @@ class Curator:
                 sparql_match = self.finder_sparql(
                     idslist, br=br_ent, ra=ra_ent, vvi=vvi_ent, publ=publ_entity
                 )
-                # if len(sparql_match) > 1:
-                #     # !
-                #     return self.conflict(idslist, name, id_dict, col_name)
-                # elif len(sparql_match) == 1:
                 if sparql_match:
                     # Collect all existing IDs from all matches
                     existing_ids = []
                     for match in sparql_match:
                         existing_ids.extend(match[2])
 
-                    # new_idslist = [x[1] for x in existing_ids]
-                    # new_sparql_match = self.finder_sparql(new_idslist, br=br_ent, ra=ra_ent, vvi=vvi_ent, publ=publ_entity)
-                    # if len(new_sparql_match) > 1:
-                    #     # Two entities previously disconnected on the triplestore now become connected
-                    #     # !
-                    #     return self.conflict(idslist, name, id_dict, col_name)
                     # 2 Retrieve EntityA data in triplestore to update EntityA inside CSV
-                    # 3 CONFLICT beteen MetaIDs. MetaID specified in EntityA inside CSV has precedence.
-                    # elif len(new_sparql_match) == 1:
                     metaval = sparql_match[0][0]
                     title = (
                         self.name_check(sparql_match[0][1], name)

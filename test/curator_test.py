@@ -1578,28 +1578,8 @@ class TestIdWorker:
         )
         assert curator.entity_store.get_id_metaid("crossref:10") == "id/4274"
 
-    def test_id_worker_conflict(self, id_worker_finder):
-        """No meta or it didn't exist, but ids exist and refer to multiple entities on ts. Conflict!"""
-        idslist = ["doi:10.1001/2013.jamasurg.270"]
-        name = "Money Growth, Interest Rates, Inflation And Raw Materials Prices: China"
-        curator = prepareCurator(list())
-        curator.finder = id_worker_finder
-        metaval = curator.conflict(idslist, name, "br", col_name="id")
-        assert metaval == "br/wannabe_0"
-        assert curator.entity_store.get_ids("br/wannabe_0") == {
-            "doi:10.1001/2013.jamasurg.270"
-        }
-        assert (
-            curator.entity_store.get_title("br/wannabe_0")
-            == "Money Growth, Interest Rates, Inflation And Raw Materials Prices: China"
-        )
-        assert (
-            curator.entity_store.get_id_metaid("doi:10.1001/2013.jamasurg.270")
-            == "id/2585"
-        )
-
-    def test_conflict_br(self, id_worker_finder):
-        """No MetaId, an identifier to which two separate br point: conflict, and a new entity must be created."""
+    def test_several_triplestore_br_reuses_one(self, id_worker_finder):
+        """No MetaId, an identifier to which two separate br point on ts: one of them is reused."""
         curator = prepareCurator(list())
         name = "Money Growth, Interest Rates, Inflation And Raw Materials Prices: China"
         idslist = ["doi:10.1001/2013.jamasurg.270"]
@@ -1620,8 +1600,8 @@ class TestIdWorker:
             == "id/2585"
         )
 
-    def test_conflict_ra(self, id_worker_finder):
-        """No MetaId, an identifier to which two separate ra point: conflict, and a new entity must be created."""
+    def test_several_triplestore_ra_reuses_one(self, id_worker_finder):
+        """No MetaId, an identifier to which two separate ra point on ts: one of them is reused."""
         idslist = ["orcid:0000-0001-6994-8412"]
         name = "Alarcon, Louis H."
         curator = prepareCurator(list())
@@ -1641,8 +1621,8 @@ class TestIdWorker:
             curator.entity_store.get_id_metaid("orcid:0000-0001-6994-8412") == "id/4475"
         )
 
-    def test_conflict_suspect_id_among_existing(self, id_worker_finder):
-        """ID exists in entity_dict and refers to one entity with MetaID, but another ID highlights a conflict on ts."""
+    def test_suspect_id_among_existing_reuses_existing(self, id_worker_finder):
+        """ID exists in entity_dict and refers to one entity with MetaID, another ID refers to several entities on ts."""
         curator = prepareCurator(get_csv_data(REAL_DATA_CSV))
         curator.entity_store.add_entity(
             "br/0601",
@@ -1680,7 +1660,7 @@ class TestIdWorker:
             vvi_ent=False,
             publ_entity=False,
         )
-        assert meta_id == "br/wannabe_0"
+        assert meta_id == "br/0601"
         assert (
             curator.entity_store.get_id_metaid(
                 "doi:10.1787/eco_outlook-v2011-2-graph138-en"
@@ -1742,6 +1722,30 @@ class TestIdWorker:
             curator.entity_store.get_id_metaid("doi:10.1001/2013.jamasurg.270")
             == "id/2585"
         )
+
+    def test_venue_matching_several_existing_venues_reuses_one(self):
+        curator = prepareCurator(list())
+        for venue in ("br/9101", "br/9102"):
+            curator.entity_store.add_entity(venue, "Journal Of Duplicates")
+            curator.entity_store.add_id(venue, "issn:0021-8529")
+        curator.entity_store.set_id_metaid("issn:0021-8529", "id/9101")
+
+        metavals = [
+            curator.id_worker(
+                "venue",
+                "Journal Of Duplicates",
+                ["issn:0021-8529"],
+                "",
+                ra_ent=False,
+                br_ent=True,
+                vvi_ent=True,
+                publ_entity=False,
+            )
+            for _ in range(2)
+        ]
+
+        assert metavals == ["br/9101", "br/9101"]
+        assert not [e for e in curator.entity_store if "wannabe" in e]
 
     def test_id_worker_4(self, id_worker_finder):
         """Merge data from EntityA (CSV) with data from EntityX (CSV), update both with data from EntityA (RDF)."""
@@ -1822,8 +1826,8 @@ class TestIdWorkerWithReset:
             == "id/0601"
         )
 
-    def test_conflict_existing(self):
-        """ID already exists in entity_dict but refers to multiple entities having a MetaID."""
+    def test_several_existing_reuses_first(self):
+        """ID already exists in entity_dict and refers to multiple entities having a MetaID: the first is reused."""
         reset_server()
         curator = prepareCurator(list())
         curator.entity_store.add_entity(
@@ -1858,7 +1862,7 @@ class TestIdWorkerWithReset:
             vvi_ent=False,
             publ_entity=False,
         )
-        assert meta_id == "br/wannabe_0"
+        assert meta_id == "br/0601"
         assert (
             curator.entity_store.get_id_metaid(
                 "doi:10.1787/eco_outlook-v2011-2-graph138-en"

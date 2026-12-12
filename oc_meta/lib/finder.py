@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Dict, List, Tuple, TypedDict
 import orjson
 
 if TYPE_CHECKING:
+    from oc_ocdm.graph.graph_set import GraphSet
     from rich.progress import Progress
 from dateutil import parser
 from oc_ocdm.graph.graph_entity import GraphEntity
@@ -106,6 +107,12 @@ class ResourceFinder:
         else:
             term = RDFTerm("literal", o, _XSD_STRING)
         self.graph.add((s, p, term))
+
+    def update_from_graph_set(self, graph_set: GraphSet) -> None:
+        for res, entity in graph_set.res_to_entity.items():
+            self.graph.remove((res, None, None))
+            if not entity.to_be_deleted:
+                self.graph.add_many(entity.g.triples((res, None, None)))
 
     def __contains__(self, uri: str) -> bool:
         return self.graph.has_subject(uri)
@@ -915,7 +922,7 @@ class ResourceFinder:
             # Second pass: collect tuples grouped by query pattern
             issue_vol_tuples = []
             issue_no_vol_tuples = []
-            vol_only_tuples = []
+            vol_only_tuples = set()
 
             for volume, issue, venue_metaid, venue_ids_tuple in vvis_list:
                 venues_to_search = set()
@@ -949,6 +956,8 @@ class ResourceFinder:
                         else None
                     )
 
+                    if volume:
+                        vol_only_tuples.add((venue_uri, escaped_volume))
                     if issue:
                         if volume:
                             issue_vol_tuples.append(
@@ -956,13 +965,11 @@ class ResourceFinder:
                             )
                         else:
                             issue_no_vol_tuples.append((venue_uri, escaped_issue))
-                    else:
-                        vol_only_tuples.append((venue_uri, escaped_volume))
 
                     venue_uris_to_add.add(venue_uri)
 
             vvi_queries = _build_values_queries(
-                issue_vol_tuples, issue_no_vol_tuples, vol_only_tuples
+                issue_vol_tuples, issue_no_vol_tuples, list(vol_only_tuples)
             )
 
             # Execute batched VVI queries in parallel

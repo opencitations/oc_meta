@@ -41,6 +41,8 @@ from oc_meta.lib.file_manager import (
 from oc_meta.lib.timer import ProcessTimer
 from oc_meta.run.benchmark.plotting import plot_incremental_progress
 
+RDF_BATCH_SIZE = 100_000
+
 
 def _upload_to_triplestore(
     endpoint: str,
@@ -236,7 +238,6 @@ class MetaProcess:
                     "preexisting_entities_count", preexisting_count
                 )
 
-                RDF_BATCH_SIZE = 100_000
                 data = curator_obj.data
                 n_batches = (len(data) + RDF_BATCH_SIZE - 1) // RDF_BATCH_SIZE
                 total_entities = 0
@@ -311,6 +312,7 @@ class MetaProcess:
                         modified_entities=modified_entities,
                     )
                     self.store_data_and_prov(res_storer, prov_storer)
+                    curator_obj.finder.update_from_graph_set(creator)
                     del (
                         creator_obj,
                         creator,
@@ -351,7 +353,11 @@ class MetaProcess:
         # Use forkserver to avoid deadlocks when forking from a multi-threaded process.
         # Libraries like Redis and rdflib create background threads, and fork() would
         # copy locked mutexes into the child process, causing hangs.
-        ctx = multiprocessing.get_context("spawn") if os.name == "nt" else multiprocessing.get_context("forkserver")
+        ctx = (
+            multiprocessing.get_context("spawn")
+            if os.name == "nt"
+            else multiprocessing.get_context("forkserver")
+        )
 
         data_process = ctx.Process(
             target=_upload_to_triplestore,
@@ -410,7 +416,11 @@ class MetaProcess:
             # Use forkserver to avoid deadlocks when forking from a multi-threaded process.
             # Libraries like rdflib create background threads, and fork() would
             # copy locked mutexes into the child process, causing hangs.
-            ctx = multiprocessing.get_context("spawn") if os.name == "nt" else multiprocessing.get_context("forkserver")
+            ctx = (
+                multiprocessing.get_context("spawn")
+                if os.name == "nt"
+                else multiprocessing.get_context("forkserver")
+            )
 
             data_store_process = ctx.Process(
                 target=_store_rdf_worker,

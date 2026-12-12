@@ -2249,6 +2249,85 @@ class TestProcessTest:
             "Triplestore should not be updated when rdf_files_only is True"
         )
 
+    def test_later_batches_see_entities_from_earlier_batches(self, monkeypatch):
+        monkeypatch.setattr("oc_meta.run.meta_process.RDF_BATCH_SIZE", 1)
+        rows = [
+            {
+                "id": f"doi:10.1234/batch-{n}",
+                "title": f"Batch Article {n}",
+                "author": "",
+                "pub_date": "2024",
+                "venue": "Batch Journal [issn:0000-0019]",
+                "volume": "",
+                "issue": "",
+                "page": "",
+                "type": "journal article",
+                "publisher": "",
+                "editor": "",
+            }
+            for n in range(2)
+        ]
+        input_dir = os.path.join(BASE_DIR, "input_batches")
+        os.makedirs(input_dir, exist_ok=True)
+        write_csv(os.path.join(input_dir, "test.csv"), rows)
+        output_dir = os.path.join(BASE_DIR, "output_batches")
+        config = {
+            "input_csv_dir": input_dir,
+            "base_output_dir": output_dir,
+            "output_rdf_dir": output_dir,
+            "triplestore_url": SERVER,
+            "provenance_triplestore_url": PROV_SERVER,
+            "resp_agent": "https://w3id.org/oc/meta/prov/pa/1",
+            "base_iri": "https://w3id.org/oc/meta/",
+            "supplier_prefix": "060",
+            "dir_split_number": 10000,
+            "items_per_file": 1000,
+            "default_dir": "_",
+            "zip_output_rdf": False,
+            "source": None,
+            "silencer": [],
+            "ts_upload_cache": self.cache_file,
+            "ts_failed_queries": self.failed_file,
+            "ts_stop_file": self.stop_file,
+            "graphdb_connector_name": None,
+            "blazegraph_full_text_search": False,
+            "fuseki_full_text_search": False,
+            "virtuoso_full_text_search": False,
+            "provenance_endpoints": [],
+            "normalize_titles": True,
+        }
+        config_path = os.path.join(output_dir, "config.yaml")
+        os.makedirs(output_dir, exist_ok=True)
+        with open(config_path, "w") as f:
+            yaml.dump(config, f)
+
+        run_meta_process(settings=config, meta_config_path=config_path)
+
+        venue_query = """
+        SELECT DISTINCT ?venue WHERE {
+            ?venue <http://purl.org/spar/datacite/hasIdentifier> ?id .
+            ?id <http://www.essepuntato.it/2010/06/literalreification/hasLiteralValue> "0000-0019" .
+        }
+        """
+        venues = [
+            b["venue"]["value"]
+            for b in execute_sparql_query(SERVER, venue_query)["results"]["bindings"]
+        ]
+        snapshot_query = f"""
+        SELECT ?snapshot WHERE {{
+            ?snapshot <http://www.w3.org/ns/prov#specializationOf> <{venues[0]}> .
+        }}
+        """
+        snapshots = execute_sparql_query(PROV_SERVER, snapshot_query)["results"][
+            "bindings"
+        ]
+
+        shutil.rmtree(input_dir)
+        shutil.rmtree(output_dir)
+
+        assert len(venues) == 1
+        assert [s["snapshot"]["value"] for s in snapshots] == [f"{venues[0]}/prov/se/1"]
+
     def test_parallel_collect_identifiers(self):
         """Test that parallel identifier collection produces identical results to sequential."""
         output_folder = os.path.join(BASE_DIR, "output_parallel")

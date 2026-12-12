@@ -674,6 +674,18 @@ class TestVVIQueryIsolation:
         volume_20_parents = finder._get_objects(volume_20_uri, GraphEntity.iri_part_of)
         assert venue_b_uri in volume_20_parents, "Volume 20 should be part of Venue B"
 
+    def test_existing_volume_found_when_issue_is_new(self, vvi_endpoint):
+        finder = ResourceFinder(vvi_endpoint, "https://w3id.org/oc/meta/")
+
+        finder.get_everything_about_res(
+            metavals=set(),
+            identifiers=set(),
+            vvis={("10", "7", None, ("issn:1111-1111",))},
+        )
+
+        venue = finder.retrieve_venue_from_local_graph("br/9001")
+        assert venue["volume"]["10"] == {"id": "br/9002", "issue": {}}
+
 
 FINDER_BASE_IRI = "https://w3id.org/oc/meta/"
 FINDER_SERVER = "http://127.0.0.1:8805?access-token=qlever_test_token"
