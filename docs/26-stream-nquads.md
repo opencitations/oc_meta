@@ -6,7 +6,7 @@ SPDX-License-Identifier: ISC
 
 # Stream N-Quads
 
-Converts JSON-LD ZIP archives to N-Quads using rdflib. By default it writes to stdout for pipe-based tools such as QLever. It can also write chunked `.nq` or `.nq.gz` files for loaders such as Virtuoso.
+Converts JSON-LD ZIP archives to N-Quads using PyOxigraph. String literals are written without the `xsd:string` datatype, since RDF 1.1 gives both forms the same meaning. By default it writes to stdout for pipe-based tools such as QLever. It can also write chunked `.nq` or `.nq.gz` files for loaders such as Virtuoso.
 
 ## Usage
 
@@ -101,3 +101,5 @@ This writes files such as:
 ```
 
 The same options work for provenance by using `--mode prov` and a different prefix.
+
+Virtuoso distinguishes plain strings from `xsd:string` ones, which means that queries on this data must use literals without a datatype.

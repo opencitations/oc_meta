@@ -7,7 +7,7 @@ import multiprocessing
 import os
 from pathlib import Path
 
-from rdflib import URIRef
+from pyoxigraph import Literal, NamedNode, Quad
 from rich_argparse import RichHelpFormatter
 from time_agnostic_library.prov_entity import ProvEntity
 from time_agnostic_library.qlever import generate_qlever_index
@@ -16,20 +16,34 @@ from oc_meta.lib.file_manager import collect_zip_files
 from oc_meta.run.migration.stream_nquads import (
     bounded_nquads_results,
     create_progress,
-    read_zip_dataset,
+    read_zip_quads,
+    serialize_nquads,
     write_nquads_stdout,
 )
 
+HAS_UPDATE_QUERY = NamedNode(ProvEntity.iri_has_update_query)
+ASSOCIATIONS_GRAPH = NamedNode("urn:tal:qlever:prov/")
+
 
 def convert_qlever_provenance(zip_path: str) -> bytes:
-    dataset = read_zip_dataset(zip_path)
-    associations = dataset.graph(URIRef("urn:tal:qlever:prov/"))
-    for snapshot, update in dataset.subject_objects(
-        URIRef(ProvEntity.iri_has_update_query)
-    ):
-        for triple in generate_qlever_index([(str(snapshot), str(update))]):
-            associations.add(triple)
-    return dataset.serialize(format="nquads").encode("utf-8")
+    quads = list(read_zip_quads(zip_path))
+    associations = generate_qlever_index(
+        (quad.subject.value, quad.object.value)
+        for quad in quads
+        if quad.predicate == HAS_UPDATE_QUERY
+        and isinstance(quad.subject, NamedNode)
+        and isinstance(quad.object, Literal)
+    )
+    quads.extend(
+        Quad(
+            NamedNode(str(snapshot)),
+            NamedNode(str(has_word)),
+            Literal(str(token)),
+            ASSOCIATIONS_GRAPH,
+        )
+        for snapshot, has_word, token in associations
+    )
+    return serialize_nquads(quads)
 
 
 def main() -> None:  # pragma: no cover

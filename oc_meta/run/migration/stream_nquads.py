@@ -13,13 +13,14 @@ import sys
 import zipfile
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator
+from io import BytesIO
 from itertools import islice
 from multiprocessing.pool import Pool
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import IO
 
-from rdflib import Dataset
+from pyoxigraph import Quad, RdfFormat, parse, serialize
 from rich.console import Console
 from rich.progress import (
     BarColumn,
@@ -38,19 +39,23 @@ from oc_meta.lib.file_manager import collect_zip_files
 DEFAULT_LINES_PER_FILE = 10000000
 
 
-def read_zip_dataset(zip_path: str) -> Dataset:
+def read_zip_quads(zip_path: str) -> Iterator[Quad]:
     with zipfile.ZipFile(zip_path, "r") as zf:
         json_file = next(n for n in zf.namelist() if n.endswith(".json"))
-        graph = Dataset(default_union=True)
-        with zf.open(json_file) as f:
-            graph.parse(f, format="json-ld")
-    return graph
+        content = zf.read(json_file)
+    # Without lenient, the parser silently drops quads containing invalid IRIs.
+    return parse(content, format=RdfFormat.JSON_LD, lenient=True)
+
+
+def serialize_nquads(quads: Iterable[Quad]) -> bytes:
+    output = BytesIO()
+    serialize(quads, output, format=RdfFormat.N_QUADS)
+    return output.getvalue()
 
 
 def convert_zip_to_nquads(zip_path: str) -> bytes:
     try:
-        graph = read_zip_dataset(zip_path)
-        return graph.serialize(format="nquads").encode("utf-8")
+        return serialize_nquads(read_zip_quads(zip_path))
     except Exception:
         print(f"Failed to convert: {zip_path}", file=sys.stderr, flush=True)
         raise

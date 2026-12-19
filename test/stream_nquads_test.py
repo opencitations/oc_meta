@@ -173,7 +173,7 @@ def test_stdout_bounds_pending_conversions(tmp_path, file_count, workers):
 def test_bounded_conversion_propagates_error(tmp_path):
     path = _make_zip(tmp_path, "invalid.zip", "not valid json {")
     with multiprocessing.get_context("spawn").Pool(1) as pool:
-        with pytest.raises(json.JSONDecodeError):
+        with pytest.raises(SyntaxError):
             list(bounded_nquads_results(pool, [path], 1))
 
 
@@ -264,6 +264,31 @@ class TestConvertZipToNquads:
             ),
         }
 
+    def test_invalid_iri_is_kept(self, tmp_path: Path) -> None:
+        content = json.dumps(
+            [
+                {
+                    "@id": "https://w3id.org/oc/meta/br/0601/prov/",
+                    "@graph": [
+                        {
+                            "@id": "https://w3id.org/oc/meta/br/0601/prov/se/1",
+                            "http://www.w3.org/ns/prov#hadPrimarySource": [
+                                {"@id": "https://doi.org/10.1/a[b]%zz"}
+                            ],
+                        }
+                    ],
+                }
+            ]
+        )
+        zip_path = _make_zip(tmp_path, "se.zip", content)
+
+        assert convert_zip_to_nquads(zip_path) == (
+            b"<https://w3id.org/oc/meta/br/0601/prov/se/1> "
+            b"<http://www.w3.org/ns/prov#hadPrimarySource> "
+            b"<https://doi.org/10.1/a[b]%zz> "
+            b"<https://w3id.org/oc/meta/br/0601/prov/> .\n"
+        )
+
     def test_bad_zip_raises(self, tmp_path: Path) -> None:
         bad_zip = tmp_path / "bad.zip"
         bad_zip.write_bytes(b"not a zip file")
@@ -282,7 +307,7 @@ class TestConvertZipToNquads:
     def test_invalid_json_raises(self, tmp_path: Path) -> None:
         zip_path = _make_zip(tmp_path, "invalid.zip", "not valid json {")
 
-        with pytest.raises(json.JSONDecodeError):
+        with pytest.raises(SyntaxError):
             convert_zip_to_nquads(str(zip_path))
 
 
