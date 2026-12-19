@@ -89,9 +89,12 @@ def extract_identifiers_and_metavals(row: Dict[str, str]) -> Tuple[set, set, set
             if field_idslist:
                 identifiers.update(field_idslist)
 
-    if (venue_metaid or venue_ids) and (row["volume"] or row["issue"]):
-        vvi = (row["volume"], row["issue"], venue_metaid, tuple(sorted(venue_ids)))
-        vvis.add(vvi)
+    if row["volume"] or row["issue"]:
+        if venue_metaid or venue_ids:
+            vvi = (row["volume"], row["issue"], venue_metaid, tuple(sorted(venue_ids)))
+            vvis.add(vvi)
+    else:
+        identifiers.update(venue_ids)
 
     return metavals, identifiers, vvis
 

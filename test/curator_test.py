@@ -465,6 +465,24 @@ class TestCurator:
         }
         assert curator.vvi == expected_output
 
+    def test_venue_without_volume_and_issue_reuses_existing_one(self):
+        row = {
+            "id": "doi:10.1234/no-volume",
+            "title": "An Article Without Volume",
+            "author": "",
+            "pub_date": "2024",
+            "venue": "Archives Of Surgery [issn:0004-0010]",
+            "volume": "",
+            "issue": "",
+            "page": "",
+            "type": "journal article",
+            "publisher": "",
+            "editor": "",
+        }
+        curator = prepareCurator([row])
+        curator.curator()
+        assert "omid:br/4480" in curator.data[0]["venue"]
+
     def test_clean_vvi_invalid_venue(self):
         """Data must be invalidated: resource is journal but a volume has also been specified."""
         row = {
