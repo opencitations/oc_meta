@@ -483,6 +483,27 @@ class TestCurator:
         curator.curator()
         assert "omid:br/4480" in curator.data[0]["venue"]
 
+    def test_volume_and_issue_in_one_field_reuse_existing_ones(self):
+        row = {
+            "id": "doi:10.1234/volume-and-issue",
+            "title": "An Article With Volume And Issue In One Field",
+            "author": "",
+            "pub_date": "1971",
+            "venue": "Archives Of Dermatology [omid:br/4416]",
+            "volume": "Vol. 104 N°1",
+            "issue": "",
+            "page": "",
+            "type": "journal article",
+            "publisher": "",
+            "editor": "",
+        }
+        curator = prepareCurator([row])
+        curator.curator()
+        assert curator.vvi["br/4416"]["volume"]["104"] == {
+            "id": "br/4712",
+            "issue": {"1": {"id": "br/4713"}},
+        }
+
     def test_clean_vvi_invalid_venue(self):
         """Data must be invalidated: resource is journal but a volume has also been specified."""
         row = {
