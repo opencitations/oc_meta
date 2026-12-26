@@ -92,11 +92,8 @@ def extract_identifiers_and_metavals(row: Dict[str, str]) -> Tuple[set, set, set
     cleaned = dict(row)
     clean_volume_and_issue(cleaned)
     volume, issue = cleaned["volume"], cleaned["issue"]
-    if volume or issue:
-        if venue_metaid or venue_ids:
-            vvis.add((volume, issue, venue_metaid, tuple(sorted(venue_ids))))
-    else:
-        identifiers.update(venue_ids)
+    if venue_metaid or venue_ids:
+        vvis.add((volume, issue, venue_metaid, tuple(sorted(venue_ids))))
 
     return metavals, identifiers, vvis
 
@@ -843,6 +840,7 @@ class Curator:
         Assigns final MetaIDs to wannabe entities and resolves ardict.
         VolIss is also resolved from vvi.
         """
+        self._merge_vvi_of_merged_venues()
         for identifier in list(self.entity_store):
             if identifier.startswith("br/") and "wannabe" in identifier:
                 count = self._add_number("br")
@@ -896,11 +894,7 @@ class Curator:
                                     ]["id"] = str(
                                         self.entity_store.find(volume_issue_id)
                                     )
-                if "wannabe" in venue_meta:
-                    br_meta = self.entity_store.find(venue_meta)
-                    self._merge_VolIss_with_vvi(br_meta, venue_meta)
-                else:
-                    self._merge_VolIss_with_vvi(venue_meta, venue_meta)
+                self.VolIss[self.entity_store.find(venue_meta)] = self.vvi[venue_meta]
 
     def enrich(self, task_id=None):
         """
@@ -1036,24 +1030,22 @@ class Curator:
             data_file = os.path.join(path_csv, name)
             write_csv(data_file, self.data)
 
-    def _merge_VolIss_with_vvi(
-        self, VolIss_venue_meta: str, vvi_venue_meta: str
-    ) -> None:
-        if VolIss_venue_meta in self.VolIss:
-            for vvi_v in self.vvi[vvi_venue_meta]["volume"]:
-                if vvi_v in self.VolIss[VolIss_venue_meta]["volume"]:
-                    self.VolIss[VolIss_venue_meta]["volume"][vvi_v]["issue"].update(
-                        self.vvi[vvi_venue_meta]["volume"][vvi_v]["issue"]
-                    )
-                else:
-                    self.VolIss[VolIss_venue_meta]["volume"][vvi_v] = self.vvi[
-                        vvi_venue_meta
-                    ]["volume"][vvi_v]
-            self.VolIss[VolIss_venue_meta]["issue"].update(
-                self.vvi[vvi_venue_meta]["issue"]
-            )
-        else:
-            self.VolIss[VolIss_venue_meta] = self.vvi[vvi_venue_meta]
+    def _merge_vvi_of_merged_venues(self) -> None:
+        """Volumes and issues follow their venue when it is merged into another one."""
+        untitled = {"title": ""}
+        for venue in list(self.vvi):
+            kept_venue = self.entity_store.find(venue)
+            if kept_venue == venue:
+                continue
+            moved = self.vvi.pop(venue)
+            kept = self.vvi.setdefault(kept_venue, {"volume": {}, "issue": {}})
+            for volume, entry in moved["volume"].items():
+                self.volume_issue(entry["id"], kept["volume"], volume, untitled)
+                kept_issues = kept["volume"][volume]["issue"]
+                for issue, issue_entry in entry["issue"].items():
+                    self.volume_issue(issue_entry["id"], kept_issues, issue, untitled)
+            for issue, entry in moved["issue"].items():
+                self.volume_issue(entry["id"], kept["issue"], issue, untitled)
 
     def __update_id_count(self, identifier):
         schema, value = identifier.split(":", maxsplit=1)

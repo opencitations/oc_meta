@@ -626,6 +626,21 @@ def vvi_endpoint():
         "<https://w3id.org/oc/meta/br/9004> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://purl.org/spar/fabio/JournalVolume> .",
         "<https://w3id.org/oc/meta/br/9004> <http://purl.org/vocab/frbr/core#partOf> <https://w3id.org/oc/meta/br/9003> .",
         '<https://w3id.org/oc/meta/br/9004> <http://purl.org/spar/fabio/hasSequenceIdentifier> "20"^^<http://www.w3.org/2001/XMLSchema#string> .',
+        # Venue C (br/9005) with ISSN 3333-3333
+        "<https://w3id.org/oc/meta/br/9005> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://purl.org/spar/fabio/Journal> .",
+        "<https://w3id.org/oc/meta/br/9005> <http://purl.org/spar/datacite/hasIdentifier> <https://w3id.org/oc/meta/id/9003> .",
+        "<https://w3id.org/oc/meta/id/9003> <http://purl.org/spar/datacite/usesIdentifierScheme> <http://purl.org/spar/datacite/issn> .",
+        '<https://w3id.org/oc/meta/id/9003> <http://www.essepuntato.it/2010/06/literalreification/hasLiteralValue> "3333-3333"^^<http://www.w3.org/2001/XMLSchema#string> .',
+        # Volume 30 of Venue C
+        "<https://w3id.org/oc/meta/br/9006> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://purl.org/spar/fabio/JournalVolume> .",
+        "<https://w3id.org/oc/meta/br/9006> <http://purl.org/vocab/frbr/core#partOf> <https://w3id.org/oc/meta/br/9005> .",
+        '<https://w3id.org/oc/meta/br/9006> <http://purl.org/spar/fabio/hasSequenceIdentifier> "30"^^<http://www.w3.org/2001/XMLSchema#string> .',
+        # Venue D (br/9007) with ISSN 3333-3333, shared with Venue C, and ISSN 4444-4444
+        "<https://w3id.org/oc/meta/br/9007> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://purl.org/spar/fabio/Journal> .",
+        "<https://w3id.org/oc/meta/br/9007> <http://purl.org/spar/datacite/hasIdentifier> <https://w3id.org/oc/meta/id/9003> .",
+        "<https://w3id.org/oc/meta/br/9007> <http://purl.org/spar/datacite/hasIdentifier> <https://w3id.org/oc/meta/id/9004> .",
+        "<https://w3id.org/oc/meta/id/9004> <http://purl.org/spar/datacite/usesIdentifierScheme> <http://purl.org/spar/datacite/issn> .",
+        '<https://w3id.org/oc/meta/id/9004> <http://www.essepuntato.it/2010/06/literalreification/hasLiteralValue> "4444-4444"^^<http://www.w3.org/2001/XMLSchema#string> .',
     ]
 
     for triple in test_triples:
@@ -673,6 +688,21 @@ class TestVVIQueryIsolation:
         assert finder.graph.has_subject(volume_20_uri)
         volume_20_parents = finder._get_objects(volume_20_uri, GraphEntity.iri_part_of)
         assert venue_b_uri in volume_20_parents, "Volume 20 should be part of Venue B"
+
+    def test_volume_found_under_venue_sharing_an_identifier(self, vvi_endpoint):
+        finder = ResourceFinder(vvi_endpoint, "https://w3id.org/oc/meta/")
+
+        finder.get_everything_about_res(
+            metavals=set(),
+            identifiers=set(),
+            vvis={
+                ("", "", "", ("issn:3333-3333",)),
+                ("30", "", "", ("issn:4444-4444",)),
+            },
+        )
+
+        venue = finder.retrieve_venue_from_local_graph("br/9005")
+        assert venue["volume"] == {"30": {"id": "br/9006", "issue": {}}}
 
     def test_existing_volume_found_when_issue_is_new(self, vvi_endpoint):
         finder = ResourceFinder(vvi_endpoint, "https://w3id.org/oc/meta/")

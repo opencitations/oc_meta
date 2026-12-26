@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import multiprocessing
 import os
+from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
 from typing import TYPE_CHECKING, Dict, List, Tuple, TypedDict
@@ -28,6 +29,7 @@ from oc_meta.constants import (
     QLEVER_MAX_WORKERS,
     QLEVER_QUERIES_PER_GROUP,
 )
+from oc_meta.lib.merge_registry import EntityStore
 from oc_meta.lib.sparql import execute_sparql_queries
 
 _XSD_STRING = "http://www.w3.org/2001/XMLSchema#string"
@@ -901,15 +903,13 @@ class ResourceFinder:
             """Convert vvis to a set of subjects based on batched VALUES queries."""
             subjects = set()
             ts_url = self.ts_url
-            venue_uris_to_add = set()
             vvis_list = list(vvis)
             total_vvis = len(vvis_list)
 
             # First pass: collect all venue IDs and prepare queries
             all_venue_ids = set()
-            for volume, issue, venue_metaid, venue_ids_tuple in vvis_list:
-                if venue_ids_tuple:
-                    all_venue_ids.update(venue_ids_tuple)
+            for _, _, _, venue_ids in vvis_list:
+                all_venue_ids.update(venue_ids)
 
             # Get venue subjects from identifiers with mapping
             venue_id_to_uris = {}
@@ -919,32 +919,40 @@ class ResourceFinder:
                 )
                 subjects.update(venue_id_subjects)
 
+            # Curation merges the venues connected by a chain of shared identifiers,
+            # in the rows or in the triplestore. Each volume and issue is therefore
+            # searched under every venue of its chain.
+            links = EntityStore()
+            venue_uris = set()
+            for venue_id, uris in venue_id_to_uris.items():
+                for uri in uris:
+                    if "/br/" in uri:
+                        venue_uris.add(uri)
+                        links.merge(venue_id, uri)
+            vvi_nodes = []
+            for _, _, venue_metaid, venue_ids in vvis_list:
+                nodes = list(venue_ids)
+                if venue_metaid:
+                    uri = f"{self.base_iri}/{venue_metaid.replace('omid:', '')}"
+                    venue_uris.add(uri)
+                    nodes.append(uri)
+                for node in nodes[1:]:
+                    links.merge(nodes[0], node)
+                vvi_nodes.append(nodes[0])
+            linked_venues = defaultdict(set)
+            for uri in venue_uris:
+                linked_venues[links.find(uri)].add(uri)
+            subjects.update(venue_uris)
+
             # Second pass: collect tuples grouped by query pattern
-            issue_vol_tuples = []
-            issue_no_vol_tuples = []
+            issue_vol_tuples = set()
+            issue_no_vol_tuples = set()
             vol_only_tuples = set()
 
-            for volume, issue, venue_metaid, venue_ids_tuple in vvis_list:
-                venues_to_search = set()
-
-                if venue_metaid:
-                    venues_to_search.add(venue_metaid)
-
-                if venue_ids_tuple:
-                    for venue_id in venue_ids_tuple:
-                        if venue_id in venue_id_to_uris:
-                            for venue_uri in venue_id_to_uris[venue_id]:
-                                if "/br/" in venue_uri:
-                                    venues_to_search.add(
-                                        venue_uri.replace(f"{self.base_iri}/", "omid:")
-                                    )
-
-                for venue_metaid_to_search in venues_to_search:
-                    venue_uri = (
-                        f"{self.base_iri}/{venue_metaid_to_search.replace('omid:', '')}"
-                    )
-                    if not (issue or volume):
-                        continue
+            for (volume, issue, _, _), node in zip(vvis_list, vvi_nodes):
+                if not (issue or volume):
+                    continue
+                for venue_uri in linked_venues[links.find(node)]:
                     escaped_issue = (
                         issue.replace("\\", "\\\\").replace('"', '\\"')
                         if issue
@@ -960,16 +968,14 @@ class ResourceFinder:
                         vol_only_tuples.add((venue_uri, escaped_volume))
                     if issue:
                         if volume:
-                            issue_vol_tuples.append(
+                            issue_vol_tuples.add(
                                 (venue_uri, escaped_volume, escaped_issue)
                             )
                         else:
-                            issue_no_vol_tuples.append((venue_uri, escaped_issue))
-
-                    venue_uris_to_add.add(venue_uri)
+                            issue_no_vol_tuples.add((venue_uri, escaped_issue))
 
             vvi_queries = _build_values_queries(
-                issue_vol_tuples, issue_no_vol_tuples, list(vol_only_tuples)
+                list(issue_vol_tuples), list(issue_no_vol_tuples), list(vol_only_tuples)
             )
 
             # Execute batched VVI queries in parallel
@@ -1009,8 +1015,6 @@ class ResourceFinder:
             for result in results:
                 for row in result:
                     subjects.add(str(row["s"]["value"]))
-
-            subjects.update(venue_uris_to_add)
 
             return subjects
 

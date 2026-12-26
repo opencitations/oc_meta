@@ -504,6 +504,42 @@ class TestCurator:
             "issue": {"1": {"id": "br/4713"}},
         }
 
+    @pytest.mark.parametrize("linking_row_first", [True, False])
+    def test_volume_reused_when_another_row_links_the_venue(self, linking_row_first):
+        """A volume is cited with an ISSN that only another row ties to the existing venue."""
+        reset_server()
+        add_data_ts()
+        article = {
+            "title": "An Article",
+            "author": "",
+            "pub_date": "1971",
+            "page": "",
+            "type": "journal article",
+            "publisher": "",
+            "editor": "",
+        }
+        linking_row = {
+            **article,
+            "id": "doi:10.1234/linking",
+            "venue": "Archives Of Dermatology [omid:br/4416 issn:2069-8887]",
+            "volume": "",
+            "issue": "",
+        }
+        volume_row = {
+            **article,
+            "id": "doi:10.1234/volume",
+            "venue": "Archives Of Dermatology [issn:2069-8887]",
+            "volume": "104",
+            "issue": "1",
+        }
+        rows = [linking_row, volume_row]
+        curator = prepareCurator(rows if linking_row_first else rows[::-1])
+        curator.curator()
+        assert curator.VolIss["br/4416"]["volume"]["104"] == {
+            "id": "br/4712",
+            "issue": {"1": {"id": "br/4713"}},
+        }
+
     def test_clean_vvi_invalid_venue(self):
         """Data must be invalidated: resource is journal but a volume has also been specified."""
         row = {
@@ -2602,33 +2638,44 @@ class TestCuratorEqualizerVenueMerge:
         assert "Archives Of Dermatology" in row["venue"]
 
 
-class TestCuratorMergeVolIssWithVvi:
-    def test_merge_existing_volumes(self):
+class TestCuratorMergeVviOfMergedVenues:
+    def test_volumes_and_issues_follow_their_venue(self):
         curator = prepareCurator([])
-
-        curator.VolIss = {
-            "br/venue1": {
-                "volume": {
-                    "10": {"id": "br/vol1", "issue": {"1": {"id": "br/issue1"}}}
-                },
-                "issue": {},
-            }
-        }
-
+        for number in range(6):
+            curator.entity_store.add_entity(f"br/wannabe_{number}", "")
         curator.vvi = {
-            "br/venue1": {
+            "br/wannabe_0": {
                 "volume": {
-                    "10": {"id": "br/vol1", "issue": {"2": {"id": "br/issue2"}}}
+                    "10": {
+                        "id": "br/wannabe_1",
+                        "issue": {
+                            "1": {"id": "br/wannabe_2"},
+                            "2": {"id": "br/wannabe_3"},
+                        },
+                    },
+                    "11": {"id": "br/wannabe_4", "issue": {}},
                 },
-                "issue": {"5": {"id": "br/issue5"}},
-            }
+                "issue": {"5": {"id": "br/wannabe_5"}},
+            },
+            "br/0601": {
+                "volume": {"10": {"id": "br/0602", "issue": {"1": {"id": "br/0603"}}}},
+                "issue": {"5": {"id": "br/0604"}},
+            },
         }
+        curator.merge("br/0601", "br/wannabe_0", "")
 
-        curator._merge_VolIss_with_vvi("br/venue1", "br/venue1")
+        curator._merge_vvi_of_merged_venues()
 
-        assert "1" in curator.VolIss["br/venue1"]["volume"]["10"]["issue"]
-        assert "2" in curator.VolIss["br/venue1"]["volume"]["10"]["issue"]
-        assert "5" in curator.VolIss["br/venue1"]["issue"]
+        assert list(curator.vvi) == ["br/0601"]
+        volumes = curator.vvi["br/0601"]["volume"]
+        assert volumes["10"]["id"] == "br/0602"
+        assert volumes["10"]["issue"]["1"]["id"] == "br/0603"
+        assert volumes["10"]["issue"]["2"]["id"] == "br/wannabe_3"
+        assert volumes["11"]["id"] == "br/wannabe_4"
+        assert curator.vvi["br/0601"]["issue"]["5"]["id"] == "br/0604"
+        assert curator.entity_store.find("br/wannabe_1") == "br/0602"
+        assert curator.entity_store.find("br/wannabe_2") == "br/0603"
+        assert curator.entity_store.find("br/wannabe_5") == "br/0604"
 
 
 class TestCuratorGetPreexistingEntitiesWithRe:
